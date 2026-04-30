@@ -50,6 +50,10 @@ import {
   decodeGitHubPullRequestListJson,
   formatGitHubJsonDecodeError,
 } from "../githubPullRequests.ts";
+import {
+  getStandardPullRequestTemplatePaths,
+  isPullRequestTemplateFilePath,
+} from "../pullRequestTemplate.ts";
 
 const COMMIT_TIMEOUT_MS = 10 * 60_000;
 const MAX_PROGRESS_TEXT_LENGTH = 500;
@@ -519,6 +523,56 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
       emit,
     };
   };
+
+  const readPullRequestTemplate = Effect.fn("readPullRequestTemplate")(function* (cwd: string) {
+    const repoRoot = yield* gitCore
+      .resolveRepositoryRoot(cwd)
+      .pipe(Effect.catch(() => Effect.succeed(cwd)));
+
+    for (const relativePath of getStandardPullRequestTemplatePaths()) {
+      const candidatePath = path.join(repoRoot, relativePath);
+      const exists = yield* fileSystem
+        .exists(candidatePath)
+        .pipe(Effect.catch(() => Effect.succeed(false)));
+      if (!exists) {
+        continue;
+      }
+
+      const contents = yield* fileSystem
+        .readFileString(candidatePath)
+        .pipe(Effect.catch(() => Effect.succeed("")));
+      const trimmed = contents.trim();
+      if (trimmed.length > 0) {
+        return trimmed;
+      }
+    }
+
+    const templateDirectory = path.join(repoRoot, ".github", "PULL_REQUEST_TEMPLATE");
+    const directoryExists = yield* fileSystem
+      .exists(templateDirectory)
+      .pipe(Effect.catch(() => Effect.succeed(false)));
+    if (!directoryExists) {
+      return undefined;
+    }
+
+    const entries = yield* fileSystem
+      .readDirectory(templateDirectory)
+      .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<string>)));
+    const matchingEntry = [...entries]
+      .filter((entry) => isPullRequestTemplateFilePath(`.github/PULL_REQUEST_TEMPLATE/${entry}`))
+      .toSorted((a, b) => a.localeCompare(b, "en"))
+      .at(0);
+    if (!matchingEntry) {
+      return undefined;
+    }
+
+    const templatePath = path.join(templateDirectory, matchingEntry);
+    const contents = yield* fileSystem
+      .readFileString(templatePath)
+      .pipe(Effect.catch(() => Effect.succeed("")));
+    const trimmed = contents.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  });
 
   const configurePullRequestHeadUpstreamBase = Effect.fn("configurePullRequestHeadUpstream")(
     function* (
@@ -1250,6 +1304,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
       label: "Generating PR content...",
     });
     const rangeContext = yield* gitCore.readRangeContext(cwd, baseBranch);
+    const prTemplate = yield* readPullRequestTemplate(cwd);
 
     const generated = yield* textGeneration.generatePrContent({
       cwd,
@@ -1258,6 +1313,7 @@ export const makeGitManager = Effect.fn("makeGitManager")(function* () {
       commitSummary: limitContext(rangeContext.commitSummary, 20_000),
       diffSummary: limitContext(rangeContext.diffSummary, 20_000),
       diffPatch: limitContext(rangeContext.diffPatch, 60_000),
+      ...(prTemplate ? { prTemplate } : {}),
       modelSelection,
     });
 

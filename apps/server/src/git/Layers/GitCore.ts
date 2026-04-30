@@ -1641,6 +1641,11 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
       maxOutputBytes: 4_096,
     }).pipe(Effect.map((result) => result.code === 0 && result.stdout.trim() === "true"));
 
+  const resolveRepositoryRoot: GitCoreShape["resolveRepositoryRoot"] = (cwd) =>
+    runGitStdout("GitCore.resolveRepositoryRoot", cwd, ["rev-parse", "--show-toplevel"]).pipe(
+      Effect.map((stdout) => stdout.trim()),
+    );
+
   const listWorkspaceFiles: GitCoreShape["listWorkspaceFiles"] = (cwd) =>
     executeGit(
       "GitCore.listWorkspaceFiles",
@@ -2186,6 +2191,7 @@ export const makeGitCore = Effect.fn("makeGitCore")(function* (options?: {
     readRangeContext,
     readConfigValue,
     isInsideWorkTree,
+    resolveRepositoryRoot,
     listWorkspaceFiles,
     filterIgnoredPaths,
     listBranches,

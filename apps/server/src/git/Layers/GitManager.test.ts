@@ -3124,4 +3124,50 @@ it.layer(GitManagerTestLayer)("GitManager", (it) => {
       ]);
     }),
   );
+
+  it.effect("passes the repository PR template into PR content generation", () =>
+    Effect.gen(function* () {
+      const repoDir = yield* makeTempDir("t3code-git-manager-");
+      const fileSystem = yield* FileSystem.FileSystem;
+      yield* initRepo(repoDir);
+      yield* runGit(repoDir, ["checkout", "-b", "feature/pr-template"]);
+      yield* fileSystem.makeDirectory(path.join(repoDir, ".github"), { recursive: true });
+      yield* fileSystem.writeFileString(
+        path.join(repoDir, ".github", "pull_request_template.md"),
+        "## Why\n<!-- explain -->\n\n## Testing\n- [ ] Not run\n",
+      );
+      fs.writeFileSync(path.join(repoDir, "template.txt"), "template\n");
+      yield* runGit(repoDir, ["add", "template.txt"]);
+      yield* runGit(repoDir, ["commit", "-m", "Add template coverage"]);
+      const remoteDir = yield* createBareRemote();
+      yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
+      yield* runGit(repoDir, ["push", "-u", "origin", "feature/pr-template"]);
+
+      let capturedTemplate: string | undefined;
+      const { manager } = yield* makeManager({
+        ghScenario: {
+          prListSequence: [JSON.stringify([]), JSON.stringify([])],
+        },
+        textGeneration: {
+          generatePrContent: (input) =>
+            Effect.sync(() => {
+              capturedTemplate = input.prTemplate;
+              return {
+                title: "Use PR template",
+                body: "## Why\n- because\n\n## Testing\n- Not run",
+              };
+            }),
+        },
+      });
+
+      const result = yield* runStackedAction(manager, {
+        cwd: repoDir,
+        action: "create_pr",
+      });
+
+      expect(result.pr.status).toBe("created");
+      expect(capturedTemplate).toContain("## Why");
+      expect(capturedTemplate).toContain("<!-- explain -->");
+    }),
+  );
 });

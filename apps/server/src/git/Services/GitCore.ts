@@ -211,6 +211,11 @@ export interface GitCoreShape {
   readonly isInsideWorkTree: (cwd: string) => Effect.Effect<boolean, GitCommandError>;
 
   /**
+   * Resolve the top-level repository root for the provided cwd.
+   */
+  readonly resolveRepositoryRoot: (cwd: string) => Effect.Effect<string, GitCommandError>;
+
+  /**
    * List tracked and untracked workspace file paths relative to cwd.
    */
   readonly listWorkspaceFiles: (

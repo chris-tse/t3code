@@ -77,17 +77,36 @@ export interface PrContentPromptInput {
   commitSummary: string;
   diffSummary: string;
   diffPatch: string;
+  prTemplate?: string | undefined;
 }
 
 export function buildPrContentPrompt(input: PrContentPromptInput) {
+  const templateSection =
+    input.prTemplate && input.prTemplate.trim().length > 0
+      ? [
+          "",
+          "Pull request template:",
+          limitSection(input.prTemplate.trim(), 20_000),
+          "",
+          "Rules for the body:",
+          "- follow the template's structure and headings",
+          "- preserve checklists/placeholders when they are useful for reviewers",
+          "- replace template placeholders with concrete content for this change",
+          "- if a section is not applicable, say so briefly instead of omitting the section",
+        ]
+      : [];
   const prompt = [
     "You write GitHub pull request content.",
     "Return a JSON object with keys: title, body.",
     "Rules:",
     "- title should be concise and specific",
-    "- body must be markdown and include headings '## Summary' and '## Testing'",
-    "- under Summary, provide short bullet points",
-    "- under Testing, include bullet points with concrete checks or 'Not run' where appropriate",
+    ...(input.prTemplate && input.prTemplate.trim().length > 0
+      ? ["- body must be markdown and follow the supplied pull request template"]
+      : [
+          "- body must be markdown and include headings '## Summary' and '## Testing'",
+          "- under Summary, provide short bullet points",
+          "- under Testing, include bullet points with concrete checks or 'Not run' where appropriate",
+        ]),
     "",
     `Base branch: ${input.baseBranch}`,
     `Head branch: ${input.headBranch}`,
@@ -100,6 +119,7 @@ export function buildPrContentPrompt(input: PrContentPromptInput) {
     "",
     "Diff patch:",
     limitSection(input.diffPatch, 40_000),
+    ...templateSection,
   ].join("\n");
 
   const outputSchema = Schema.Struct({

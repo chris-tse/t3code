@@ -70,6 +70,25 @@ describe("buildPrContentPrompt", () => {
     expect(result.prompt).toContain("Diff patch:");
     expect(result.prompt).toContain("export function login()");
   });
+
+  it("uses the repository PR template when one is supplied", () => {
+    const result = buildPrContentPrompt({
+      baseBranch: "main",
+      headBranch: "feature/auth",
+      commitSummary: "feat: add login page",
+      diffSummary: "3 files changed",
+      diffPatch: "diff --git a/auth.ts b/auth.ts\n+export function login()",
+      prTemplate: "## Checklist\n- [ ] Added tests\n\n## Summary\n<!-- replace me -->",
+    });
+
+    expect(result.prompt).toContain("Pull request template:");
+    expect(result.prompt).toContain("## Checklist");
+    expect(result.prompt).toContain("follow the template's structure and headings");
+    expect(result.prompt).toContain("replace template placeholders with concrete content");
+    expect(result.prompt).not.toContain(
+      "body must be markdown and include headings '## Summary' and '## Testing'",
+    );
+  });
 });
 
 describe("buildBranchNamePrompt", () => {

@@ -398,6 +398,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
       commitSummary: input.commitSummary,
       diffSummary: input.diffSummary,
       diffPatch: input.diffPatch,
+      prTemplate: input.prTemplate,
     });
     const generated = yield* runOpenCodeJson({
       operation: "generatePrContent",
